@@ -1,0 +1,13 @@
+.venv/
+venv/
+__pycache__/
+*.pyc
+.env
+.DS_Store
+
+# Large original dataset
+risk_analysis/data/
+
+# Local test files
+risk_analysis/input_transactions.csv
+risk_analysis/prediction_results.csvgit switch -c feature/fraud-detection
