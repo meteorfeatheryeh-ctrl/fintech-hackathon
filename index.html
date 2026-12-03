@@ -773,3 +773,110 @@
 </script>
 </body>
 </html>
+
+
+<div style="border: 1px solid #ccc; padding: 15px; margin-top: 20px;">
+  <h3>📱 陀螺儀行為驗證測試</h3>
+  
+  <!-- 1. 真實手機測試按鈕 -->
+  <button onclick="startRealGyro()">啟動手機真實陀螺儀（測 3 秒）</button>
+  
+  <!-- 2. 電腦 Demo / QA 測試專用模擬按鈕 -->
+  <div style="margin-top: 10px;">
+    <strong>電腦測試模擬模式：</strong>
+    <button onclick="runSimulation('human')">模擬真人手持</button>
+    <button onclick="runSimulation('bot')">模擬機器人/平放桌面</button>
+    <button onclick="runSimulation('shake')">模擬劇烈異常晃動</button>
+  </div>
+
+  <p id="gyroStatus">狀態：等待測試...</p>
+  <p id="gyroResult" style="font-weight: bold;"></p>
+  <p id="aiRiskReport" style="color: #0055aa;"></p>
+</div>
+
+<script>
+  let samples = [];
+
+  // 啟動真實手機陀螺儀（相容 iOS 權限要求）
+  async function startRealGyro() {
+    if (typeof DeviceOrientationEvent !== 'undefined' && 
+        typeof DeviceOrientationEvent.requestPermission === 'function') {
+      const permission = await DeviceOrientationEvent.requestPermission();
+      if (permission !== 'granted') {
+        alert("需要允許動作與方向權限才能偵測陀螺儀！");
+        return;
+      }
+    }
+
+    samples = [];
+    document.getElementById("gyroStatus").innerText = "狀態：正在收集 3 秒陀螺儀數據，請自然握持手機...";
+    
+    const handler = (event) => {
+      if (event.beta !== null && event.gamma !== null) {
+        samples.push({ beta: event.beta, gamma: event.gamma });
+      }
+    };
+
+    window.addEventListener("deviceorientation", handler);
+
+    // 3 秒後停止收集並判定
+    setTimeout(() => {
+      window.removeEventListener("deviceorientation", handler);
+      if (samples.length === 0) {
+        document.getElementById("gyroStatus").innerText = "狀態：偵測不到陀螺儀（電腦瀏覽器請改用模擬按鈕）";
+        return;
+      }
+      evaluateLegitimacy(samples);
+    }, 3000);
+  }
+
+  // 電腦測試與 Demo 備用模擬器
+  function runSimulation(type) {
+    samples = [];
+    for (let i = 0; i < 30; i++) {
+      if (type === 'bot') {
+        samples.push({ beta: 0, gamma: 0 }); // 完全靜止
+      } else if (type === 'human') {
+        // 真人自然微晃
+        samples.push({ beta: 45 + (Math.random() - 0.5) * 3, gamma: 2 + (Math.random() - 0.5) * 3 });
+      } else if (type === 'shake') {
+        // 劇烈晃動
+        samples.push({ beta: 45 + (Math.random() - 0.5) * 80, gamma: (Math.random() - 0.5) * 80 });
+      }
+    }
+    document.getElementById("gyroStatus").innerText = `狀態：已完成「${type}」模擬數據收集（共 30 筆）`;
+    evaluateLegitimacy(samples);
+  }
+
+  // 核心判定邏輯：計算 beta 與 gamma 的變化幅度
+  async function evaluateLegitimacy(data) {
+    const betas = data.map(d => d.beta);
+    const gammas = data.map(d => d.gamma);
+    const rangeBeta = Math.max(...betas) - Math.min(...betas);
+    const rangeGamma = Math.max(...gammas) - Math.min(...gammas);
+    const totalMovement = rangeBeta + rangeGamma;
+
+    let verdict = "";
+    if (totalMovement < 1) {
+      verdict = "❌ 不合法（裝置完全靜止，疑似機器人腳本或遠端控制）";
+    } else if (totalMovement <= 50) {
+      verdict = "✅ 合法（偵測到正常人類手持微晃）";
+    } else {
+      verdict = "⚠️ 異常（裝置劇烈晃動，建議觸發二次驗證）";
+    }
+
+    document.getElementById("gyroResult").innerText = `判定結果：${verdict}（總變化幅度：${totalMovement.toFixed(2)}°）`;
+
+    // 順便呼叫你們的 AWS AI 產生專業防詐建議
+    document.getElementById("aiRiskReport").innerText = "AWS AI 風險分析中...";
+    const prompt = `使用者正在進行銀行轉帳，陀螺儀 3 秒總變化幅度為 ${totalMovement.toFixed(2)} 度，系統初判為「${verdict}」。請用繁體中文給出 50 字內的風控處置建議。`;
+    
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: prompt })
+    });
+    const aiData = await res.json();
+    document.getElementById("aiRiskReport").innerText = "🤖 AI 風控建議：" + aiData.reply;
+  }
+</script>
