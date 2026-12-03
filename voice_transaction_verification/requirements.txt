@@ -1,0 +1,8 @@
+openai-whisper
+fastapi
+uvicorn[standard]
+python-multipart
+pytest
+httpx
+boto3>=1.40.0
+python-dotenv

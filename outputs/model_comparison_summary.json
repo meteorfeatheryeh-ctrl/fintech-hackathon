@@ -1,0 +1,12 @@
+{
+    "best_model_by_validation_f1": "RandomForest_depth18",
+    "best_validation_f1": 0.9987304274227676,
+    "best_model_test_precision": 0.9983974358974359,
+    "best_model_test_recall": 0.9952076677316294,
+    "number_of_models": 12,
+    "train_size": 294831,
+    "validation_size": 191147,
+    "test_size": 89466,
+    "train_cutoff_step": 520.4,
+    "validation_cutoff_step": 631.6999999999999
+}

@@ -1,13 +1,17 @@
+# Python
+__pycache__/
+*.py[cod]
 .venv/
 venv/
-__pycache__/
-*.pyc
 .env
+
+# Data
+data/
+input_transactions.csv
+prediction_results.csv
+
+# Model outputs
+outputs/all_12_models.joblib
+
+# Other
 .DS_Store
-
-# Large original dataset
-risk_analysis/data/
-
-# Local test files
-risk_analysis/input_transactions.csv
-risk_analysis/prediction_results.csvgit switch -c feature/fraud-detection

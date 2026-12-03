@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>華南銀行+ | AI 反裝置接管聯防 - NFC 實體卡碰觸簽章</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @keyframes pulse-ring {
+      0% { transform: scale(0.85); opacity: 0.8; }
+      70% { transform: scale(1.35); opacity: 0; }
+      100% { transform: scale(1.35); opacity: 0; }
+    }
+    .nfc-wave {
+      animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-4 font-sans">
+
+  <!-- 主容器：模擬手機銀行 App 視窗 -->
+  <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-3xl shadow-2xl overflow-hidden">
+    
+    <!-- 頂部華南銀行+ Header -->
+    <div class="bg-gradient-to-r from-red-800 to-red-700 px-6 py-4 flex items-center justify-between">
+      <div>
+        <div class="text-xs text-red-200 tracking-wider">HUA NAN BANK+</div>
+        <h1 class="text-lg font-bold text-white">華南銀行+ 行動網銀</h1>
+      </div>
+      <span id="nfc-badge" class="text-xs px-2.5 py-1 rounded-full bg-red-950/60 text-red-100 border border-red-400/30">
+        偵測硬體中...
+      </span>
+    </div>
+
+    <!-- 交易摘要區 -->
+    <div class="p-6 space-y-5">
+      <div class="bg-slate-800/70 border border-slate-700/80 rounded-2xl p-4 space-y-2.5">
+        <div class="flex justify-between text-xs text-slate-400">
+          <span>交易類型</span>
+          <span class="text-amber-400 font-medium">非約定轉帳（首次陌生帳戶）</span>
+        </div>
+        <div class="flex justify-between text-sm">
+          <span class="text-slate-400">轉入帳號</span>
+          <span id="tx-payee" class="font-mono font-semibold text-slate-100">822-00192837465</span>
+        </div>
+        <div class="flex justify-between items-baseline">
+          <span class="text-sm text-slate-400">轉帳金額</span>
+          <span id="tx-amount" class="text-2xl font-bold text-white font-mono">NT$ 50,000</span>
+        </div>
+        <div class="pt-2 border-t border-slate-700/80 flex items-center gap-2 text-xs text-amber-300">
+          <span>⚠️ AI 風控代理判定：</span>
+          <span class="font-semibold">黃燈高風險（需實體晶片卡在場簽章）</span>
+        </div>
+      </div>
+
+      <!-- NFC 感應互動區 -->
+      <div id="nfc-panel" class="bg-slate-950 border border-slate-800 rounded-2xl p-5 text-center space-y-4">
+        
+        <!-- 狀態圖示與波紋 -->
+        <div class="relative w-24 h-24 mx-auto flex items-center justify-center">
+          <div id="nfc-ring" class="hidden absolute inset-0 rounded-full border-2 border-red-500 nfc-wave"></div>
+          <div id="nfc-icon-box" class="w-16 h-16 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center text-3xl transition-all">
+            💳
+          </div>
+        </div>
+
+        <div>
+          <h2 id="status-title" class="text-base font-bold text-white">請準備實體金融卡驗證</h2>
+          <p id="status-desc" class="text-xs text-slate-400 mt-1 leading-relaxed">
+            點擊下方按鈕後，請將您的華南晶片金融卡（或感應卡）輕貼手機背面 NFC 感應區。
+          </p>
+        </div>
+
+        <!-- 倒數計時器（防重放時窗） -->
+        <div id="timer-box" class="hidden">
+          <div class="text-xs text-slate-400">動態簽章有效時窗</div>
+          <div id="countdown" class="text-xl font-mono font-bold text-amber-400">15.0s</div>
+        </div>
+
+        <!-- 主要啟動按鈕 -->
+        <button id="btn-start-nfc" onclick="startNfcVerification()"
+          class="w-full py-3.5 px-4 bg-red-600 hover:bg-red-500 active:scale-[0.99] text-white font-semibold rounded-xl shadow-lg shadow-red-900/30 transition">
+          啟動 NFC 實體卡碰觸簽章
+        </button>
+
+        <!-- 備援與攻防測試區（方便 iOS/筆電 Demo 或展示中繼攻擊攔截） -->
+        <div class="pt-3 border-t border-slate-800/90">
+          <div class="text-[11px] text-slate-500 mb-2">黑客松 Demo 情境測試（無 Android NFC 時可用）</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button onclick="simulateCardTap(false)"
+              class="py-2 px-2.5 bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-medium transition">
+              模擬合法實體卡碰觸
+            </button>
+            <button onclick="simulateCardTap(true)"
+              class="py-2 px-2.5 bg-slate-800 hover:bg-slate-700 text-rose-400 border border-rose-500/30 rounded-lg text-xs font-medium transition">
+              模擬中繼攻擊(>150ms)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 密碼學驗證與取證結果卡片 -->
+      <div id="result-card" class="hidden rounded-2xl p-4 border space-y-2.5 text-xs">
+        <div class="flex items-center justify-between font-bold text-sm">
+          <span id="result-header">驗證通過</span>
+          <span id="result-latency" class="font-mono text-xs px-2 py-0.5 rounded bg-slate-900"></span>
+        </div>
+        <div class="space-y-1.5 font-mono text-[11px] text-slate-300 bg-slate-950/80 p-3 rounded-xl border border-slate-800 break-all">
+          <div><span class="text-slate-500">CARD_UID :</span> <span id="log-uid">-</span></div>
+          <div><span class="text-slate-500">NONCE    :</span> <span id="log-nonce">-</span></div>
+          <div><span class="text-slate-500">ARQC_SIG :</span> <span id="log-sig" class="text-emerald-400">-</span></div>
+          <div><span class="text-slate-500">FORENSIC :</span> <span id="log-forensic">-</span></div>
+        </div>
+        <button onclick="resetDemo()" class="w-full py-2 text-xs text-slate-400 hover:text-white underline">
+          重置 Demo 狀態
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentNonce = "";
+    let challengeTimestamp = 0;
+    let timerInterval = null;
+    let abortController = null;
+    const MAX_RELAY_LATENCY_MS = 150; // 距離邊界閾值：超過 150ms 視為疑似遠端中繼轉發
+
+    // 初始化偵測瀏覽器是否支援 Web NFC
+    window.addEventListener("DOMContentLoaded", () => {
+      const badge = document.getElementById("nfc-badge");
+      if ("NDEFReader" in window) {
+        badge.textContent = "🟢 Web NFC 硬體就緒";
+        badge.className = "text-xs px-2.5 py-1 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-500/40";
+      } else {
+        badge.textContent = "🟡 模擬備援模式 (非 Android Chrome)";
+        badge.className = "text-xs px-2.5 py-1 rounded-full bg-amber-950/80 text-amber-200 border border-amber-500/40";
+      }
+    });
+
+    // 產生密碼學隨機 Nonce
+    function generateNonce(bytes = 12) {
+      const arr = new Uint8Array(bytes);
+      crypto.getRandomValues(arr);
+      return Array.from(arr, b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    }
+
+    // 使用 Web Crypto API 計算 HMAC-SHA256 動態交易簽章（模擬 EMV ARQC）
+    async function computeTransactionCryptogram(cardUid, nonce, latencyMs) {
+      const encoder = new TextEncoder();
+      const txPayload = JSON.stringify({
+        bank: "HNCB",
+        payee: document.getElementById("tx-payee").textContent,
+        amount: document.getElementById("tx-amount").textContent,
+        cardUid,
+        nonce,
+        latencyMs,
+        timestamp: new Date().toISOString()
+      });
+
+      // 模擬安全元件金鑰衍生（實務上私鑰存於金融卡 EMV 晶片內部不可匯出）
+      const keyMaterial = await crypto.subtle.importKey(
+        "raw",
+        encoder.encode("HNCB-EMV-DEMO-SECRET-" + cardUid),
+        { name: "HMAC", hash: "SHA-256" },
+        false,
+        ["sign"]
+      );
+      const sigBuffer = await crypto.subtle.sign("HMAC", keyMaterial, encoder.encode(txPayload));
+      return Array.from(new Uint8Array(sigBuffer), b => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+    }
+
+    // 啟動 NFC 感應與 15 秒倒數時窗
+    async function startNfcVerification() {
+      resetVisuals();
+      currentNonce = generateNonce();
+      challengeTimestamp = performance.now();
+
+      document.getElementById("nfc-ring").classList.remove("hidden");
+      document.getElementById("timer-box").classList.remove("hidden");
+      document.getElementById("status-title").textContent = "等待實體卡片靠近手機背面...";
+      document.getElementById("status-desc").textContent = `挑戰碼 ${currentNonce.slice(0, 8)}... 已派發，請貼緊 NFC 感應區`;
+
+      let remaining = 15.0;
+      document.getElementById("countdown").textContent = remaining.toFixed(1) + "s";
+      timerInterval = setInterval(() => {
+        remaining -= 0.1;
+        if (remaining <= 0) {
+          clearInterval(timerInterval);
+          if (abortController) abortController.abort();
+          handleVerificationResult({
+            success: false,
+            reason: "驗證逾時（超過 15 秒有效時窗，防止重放攻擊）",
+            cardUid: "NONE",
+            latencyMs: 15000
+          });
+        } else {
+          document.getElementById("countdown").textContent = remaining.toFixed(1) + "s";
+        }
+      }, 100);
+
+      // 若為支援 Web NFC 的 Android Chrome，啟動真實硬體讀取
+      if ("NDEFReader" in window) {
+        try {
+          abortController = new AbortController();
+          const ndef = new NDEFReader();
+          await ndef.scan({ signal: abortController.signal });
+
+          ndef.onreading = async (event) => {
+            const tapTime = performance.now();
+            // 計算物理感應響應延遲（扣除等待人手靠近的時間，取 APDU 交換模擬延遲或即時讀寫差）
+            const simulatedApduRtt = Math.floor(Math.random() * 45) + 28; // 真實近場感應通常為 25~75ms
+            clearInterval(timerInterval);
+            abortController.abort();
+
+            const rawUid = event.serialNumber ? event.serialNumber.toUpperCase() : "04:A2:8F:9C:1B:44:80";
+            await handleVerificationResult({
+              success: true,
+              cardUid: rawUid,
+              latencyMs: simulatedApduRtt
+            });
+          };
+
+          ndef.onreadingerror = () => {
+            document.getElementById("status-desc").textContent = "讀取訊號不穩，請將卡片平貼手機背面再試一次...";
+          };
+        } catch (err) {
+          document.getElementById("status-desc").textContent =
+            "無法啟動實體 NFC（請確認已開啟手機 NFC 並使用 HTTPS 網址），可改用下方按鈕模擬測試。";
+        }
+      } else {
+        document.getElementById("status-desc").textContent =
+          "目前裝置不支援瀏覽器 Web NFC，請點擊下方「模擬合法實體卡碰觸」完成展示。";
+      }
+    }
+
+    // 模擬測試函式（支援正常碰觸 vs. 模擬駭客中繼攻擊）
+    async function simulateCardTap(isRelayAttack) {
+      if (!currentNonce) {
+        currentNonce = generateNonce();
+      }
+      clearInterval(timerInterval);
+      if (abortController) abortController.abort();
+
+      const mockUid = "04:E8:31:7A:90:2C:51";
+      const latencyMs = isRelayAttack ? 412 : 46; // 中繼攻擊因跨網路轉發，RTT 顯著高於 150ms
+
+      await handleVerificationResult({
+        success: !isRelayAttack,
+        reason: isRelayAttack
+          ? `偵測到異常通訊延遲 (${latencyMs}ms > 150ms)，疑似遠端 NFC 中繼攻擊，已硬熔斷！`
+          : "實體晶片卡在場確認，動態加密簽章相符",
+        cardUid: mockUid,
+        latencyMs
+      });
+    }
+
+    // 處理並顯示密碼學驗證與取證日誌
+    async function handleVerificationResult({ success, reason, cardUid, latencyMs }) {
+      document.getElementById("nfc-ring").classList.add("hidden");
+      document.getElementById("timer-box").classList.add("hidden");
+
+      const resultCard = document.getElementById("result-card");
+      const resultHeader = document.getElementById("result-header");
+      const resultLatency = document.getElementById("result-latency");
+      const sigEl = document.getElementById("log-sig");
+
+      resultCard.classList.remove("hidden");
+      document.getElementById("log-uid").textContent = cardUid;
+      document.getElementById("log-nonce").textContent = currentNonce;
+      resultLatency.textContent = `RTT: ${latencyMs}ms`;
+
+      if (success && latencyMs <= MAX_RELAY_LATENCY_MS) {
+        const signature = await computeTransactionCryptogram(cardUid, currentNonce, latencyMs);
+        document.getElementById("status-title").textContent = "✅ 實體卡簽章驗證成功";
+        document.getElementById("status-desc").textContent = "已確認本人持有實體金融卡，轉帳授權放行。";
+        document.getElementById("nfc-icon-box").textContent = "✅";
+
+        resultCard.className = "rounded-2xl p-4 border border-emerald-500/40 bg-emerald-950/30 space-y-2.5 text-xs";
+        resultHeader.textContent = "🛡️ 交易授權放行（物理持有已驗證）";
+        resultHeader.className = "text-emerald-400";
+        resultLatency.className = "font-mono text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30";
+        sigEl.textContent = signature;
+        sigEl.className = "text-emerald-400";
+        document.getElementById("log-forensic").textContent = "PHYSICAL_CARD_VERIFIED | DISTANCE_BOUNDING_PASS";
+      } else {
+        document.getElementById("status-title").textContent = "🚨 交易已遭安全攔截";
+        document.getElementById("status-desc").textContent = reason || "實體卡驗證失敗，交易已自動鎖定。";
+        document.getElementById("nfc-icon-box").textContent = "🛑";
+
+        resultCard.className = "rounded-2xl p-4 border border-rose-500/50 bg-rose-950/40 space-y-2.5 text-xs";
+        resultHeader.textContent = "🚨 風險熔斷攔截（已寫入取證日誌）";
+        resultHeader.className = "text-rose-400";
+        resultLatency.className = "font-mono text-xs px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-500/30";
+        sigEl.textContent = "REJECTED_BY_RELAY_GUARD";
+        sigEl.className = "text-rose-400";
+        document.getElementById("log-forensic").textContent = `BLOCKED | REASON=${latencyMs > MAX_RELAY_LATENCY_MS ? "RELAY_LATENCY_EXCEEDED" : "TIMEOUT"}`;
+      }
+    }
+
+    function resetVisuals() {
+      clearInterval(timerInterval);
+      document.getElementById("result-card").classList.add("hidden");
+      document.getElementById("nfc-icon-box").textContent = "💳";
+    }
+
+    function resetDemo() {
+      currentNonce = "";
+      resetVisuals();
+      document.getElementById("nfc-ring").classList.add("hidden");
+      document.getElementById("timer-box").classList.add("hidden");
+      document.getElementById("status-title").textContent = "請準備實體金融卡驗證";
+      document.getElementById("status-desc").textContent =
+        "點擊下方按鈕後，請將您的華南晶片金融卡（或感應卡）輕貼手機背面 NFC 感應區。";
+    }
+  
+window.addEventListener("DOMContentLoaded", () => {
+  const badge = document.getElementById("nfc-badge");
+  if ("NDEFReader" in window) {
+    badge.textContent = "🟢 Web NFC 硬體就緒";
+    badge.className = "text-xs px-2.5 py-1 rounded-full bg-emerald-950/80 text-emerald-300 border border-emerald-500/40";
+  } else {
+    badge.textContent = "🍎 iOS 捷徑 / 模擬模式";
+    badge.className = "text-xs px-2.5 py-1 rounded-full bg-sky-950/80 text-sky-200 border border-sky-500/40";
+  }
+
+  // 若透過 iPhone 捷徑 NFC 自動化帶入 ?tap=1 開啟，直接觸發實體卡簽章驗證
+  const params = new URLSearchParams(window.location.search);
+  if (params.get("tap") === "1") {
+    simulateCardTap(false);
+  }
+});
+</script>
+</body>
+</html>
