@@ -1,28 +1,27 @@
-# Python bytecode and caches
+# Python
 __pycache__/
 *.py[cod]
+*.so
 .pytest_cache/
 
-# Virtual environments
+# Virtual environment
 .venv/
 venv/
+env/
 
-# Secrets and local environment files
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
 
-# Local recordings (do not commit user audio)
-recordings/
-*.wav
-*.mp3
-*.m4a
-*.flac
-*.ogg
-*.webm
-
-# Editor and operating-system files
+# IDE
 .vscode/
-.idea/
+
+# OS
 .DS_Store
 Thumbs.db
+
+# Temporary files
+*.tmp
+*.loggit add .gitignore
+git add .
