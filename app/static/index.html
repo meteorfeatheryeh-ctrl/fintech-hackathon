@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AI 交易安全客服</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">🛡️</div>
+        <div>
+          <h1 class="brand-title">AI 交易安全客服</h1>
+          <p class="brand-subtitle">Transaction Security Assistant</p>
+        </div>
+      </div>
+
+      <section class="panel-card">
+        <div class="panel-header">
+          <span class="status-dot"></span>
+          <span>交易暫緩審核中</span>
+        </div>
+        <dl class="txn-list">
+          <div class="txn-row">
+            <dt>交易編號</dt>
+            <dd>TXN-2026-089412</dd>
+          </div>
+          <div class="txn-row">
+            <dt>交易金額</dt>
+            <dd class="txn-amount">NT$ 185,000</dd>
+          </div>
+          <div class="txn-row">
+            <dt>收款銀行</dt>
+            <dd>範例商業銀行 (822)</dd>
+          </div>
+          <div class="txn-row">
+            <dt>收款帳號</dt>
+            <dd>****-****-4921</dd>
+          </div>
+          <div class="txn-row">
+            <dt>暫緩原因</dt>
+            <dd>大額非常用帳戶轉帳</dd>
+          </div>
+        </dl>
+        <p class="demo-tag">※ 本畫面為黑客松 Demo 虛構交易資料</p>
+      </section>
+
+      <section class="notice-card">
+        <h2>安全審核說明</h2>
+        <p>
+          AI 客服僅協助釐清交易用途與辨識潛在詐騙風險，<strong>不會自行核准或放行交易</strong>。對話完成後將產出結構化摘要，交由銀行真人審核專員進行最終覆核。
+        </p>
+      </section>
+
+      <div class="sidebar-actions">
+        <button type="button" id="summaryBtn" class="btn btn-primary">
+          產生人工審核摘要
+        </button>
+        <button type="button" id="resetBtn" class="btn btn-secondary">
+          重新開始對話
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Chat Area -->
+    <main class="chat-panel">
+      <header class="chat-header">
+        <div>
+          <div class="header-badge">即時安全關懷</div>
+          <h2 class="chat-title">異常交易確認與防詐關懷對話</h2>
+        </div>
+        <span class="header-status">交易暫緩中</span>
+      </header>
+
+      <section id="messages" class="messages" aria-live="polite"></section>
+
+      <div id="typing" class="typing hidden" aria-live="polite">
+        <span class="typing-dot"></span>
+        <span class="typing-dot"></span>
+        <span class="typing-dot"></span>
+        <span class="typing-text">AI 客服正在分析並回覆中…</span>
+      </div>
+
+      <div class="quick-prompts" aria-label="快速測試情境">
+        <button type="button" class="chip" data-text="這筆錢是我要匯給投資群組老師，他說今天有保證獲利的抽籤名額，要我趕快匯款。">
+          情境範例：假投資群組
+        </button>
+        <button type="button" class="chip" data-text="剛剛有檢察官打給我說我的帳戶涉及洗錢，要我先把錢轉到監管帳戶保管。">
+          情境範例：假檢警監管
+        </button>
+        <button type="button" class="chip" data-text="這是我要支付給裝潢師傅的工程尾款，我們簽約合作三個月了，剛才也當面確認過帳號。">
+          情境範例：正常裝潢款項
+        </button>
+      </div>
+
+      <form id="chatForm" class="chat-form">
+        <textarea
+          id="messageInput"
+          rows="1"
+          placeholder="請輸入您的回覆內容（按 Enter 送出，Shift + Enter 換行）..."
+          required
+        ></textarea>
+        <button type="submit" id="sendBtn" class="btn-send">送出</button>
+      </form>
+    </main>
+  </div>
+
+  <!-- Case Summary Modal -->
+  <div id="summaryModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <div>
+          <h3 id="modalTitle">人工審核案件摘要</h3>
+          <p class="modal-subtitle">由 AI 依據完整對話自動彙整，供真人審核專員覆核</p>
+        </div>
+        <button type="button" id="closeModalBtn" class="icon-close" aria-label="關閉視窗">&times;</button>
+      </div>
+
+      <div id="summaryContent" class="modal-body"></div>
+
+      <div class="modal-footer">
+        <button type="button" id="copySummaryBtn" class="btn btn-primary">複製審核資料 (JSON)</button>
+        <button type="button" id="closeModalFooterBtn" class="btn btn-secondary">關閉</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
