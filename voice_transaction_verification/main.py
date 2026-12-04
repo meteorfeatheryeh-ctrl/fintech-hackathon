@@ -2,6 +2,8 @@ import logging
 import os
 import tempfile
 from pathlib import Path
+from threading import Lock
+from typing import Optional
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -12,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from speech.recognizer import SpeechRecognizer
 from transaction.intent_parser import (
     IntentParserError,
+    IntentRateLimitError,
     TransactionIntentParser,
 )
 from transaction.transaction_verifier import verify_transaction
@@ -54,13 +57,15 @@ recognizer = SpeechRecognizer(
     language=WHISPER_LANGUAGE,
 )
 intent_parser = None
+intent_parser_lock = Lock()
 
 
 def get_intent_parser():
     global intent_parser
-    if intent_parser is None:
-        intent_parser = TransactionIntentParser()
-    return intent_parser
+    with intent_parser_lock:
+        if intent_parser is None:
+            intent_parser = TransactionIntentParser()
+        return intent_parser
 
 
 class AnalyzeTextRequest(BaseModel):
@@ -68,6 +73,8 @@ class AnalyzeTextRequest(BaseModel):
     bank_recipient: str
     bank_amount: str
     bank_currency: str = "TWD"
+    bank_purpose: Optional[str] = None
+    bank_transaction_type: str = "transfer"
 
 
 @app.get("/")
@@ -140,22 +147,26 @@ async def transcribe_upload(file: UploadFile) -> dict:
 
 
 async def analyze_transcript(transcript: str, bank_form: dict) -> dict:
+    if not transcript.strip() or len(transcript) > 2000:
+        raise HTTPException(status_code=422, detail="逐字稿須有文字且不得超過 2000 字。")
     try:
-        parsed = await run_in_threadpool(
-            get_intent_parser().parse,
-            transcript,
-        )
+        parser = await run_in_threadpool(get_intent_parser)
+        parsed = await run_in_threadpool(parser.parse, transcript)
+    except IntentRateLimitError as exc:
+        raise HTTPException(
+            status_code=429, detail="分析呼叫已達上限，請稍後再試。"
+        ) from exc
     except IntentParserError as exc:
-        logger.exception("Transaction intent parsing failed.")
+        logger.warning("Transaction intent parsing failed.")
         raise HTTPException(
             status_code=502,
-            detail=str(exc),
+            detail="意圖分析服務暫時無法完成比對。",
         ) from exc
     except Exception as exc:
-        logger.exception("Unexpected intent parsing error.")
+        logger.error("Unexpected intent parsing error.")
         raise HTTPException(
             status_code=500,
-            detail=f"Intent parsing failed: {exc}",
+            detail="意圖分析服務暫時無法完成比對。",
         ) from exc
 
     verification = verify_transaction(parsed, bank_form)
@@ -180,6 +191,8 @@ async def analyze_text(request: AnalyzeTextRequest):
         "recipient": request.bank_recipient,
         "amount": request.bank_amount,
         "currency": request.bank_currency,
+        "purpose": request.bank_purpose,
+        "intent": request.bank_transaction_type,
     }
     return await analyze_transcript(request.transcript, bank_form)
 
@@ -190,6 +203,8 @@ async def process_transaction(
     bank_recipient: str = Form(...),
     bank_amount: str = Form(...),
     bank_currency: str = Form("TWD"),
+    bank_purpose: Optional[str] = Form(None),
+    bank_transaction_type: str = Form("transfer"),
 ):
     """
     Full pipeline:
@@ -200,6 +215,8 @@ async def process_transaction(
         "recipient": bank_recipient,
         "amount": bank_amount,
         "currency": bank_currency,
+        "purpose": bank_purpose,
+        "intent": bank_transaction_type,
     }
     result = await analyze_transcript(
         transcription["transcript"],
