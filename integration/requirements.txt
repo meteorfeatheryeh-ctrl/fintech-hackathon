@@ -1,0 +1,5 @@
+-r ../voice_transaction_verification/requirements.txt
+numpy>=1.26
+pandas>=2.2
+scikit-learn==1.9.1
+joblib>=1.3

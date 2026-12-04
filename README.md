@@ -243,3 +243,7 @@ Or upload an audio file to `POST /transcribe` and read the `transcript` field fr
 - PyTorch installation: https://pytorch.org/get-started/locally/
 - FFmpeg: https://ffmpeg.org/
 >>>>>>> 888847b4a6bbd5b5c5a30a317104e614879c4dfa
+
+## Finfinity 整合網銀
+
+跨模組 Demo 的啟動方式、操作案例和 API 契約見 [整合說明](integration/README.md)。

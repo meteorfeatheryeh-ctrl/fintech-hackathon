@@ -27,3 +27,6 @@ outputs/all_12_models.joblib
 # Other
 .DS_Store
 >>>>>>> 888847b4a6bbd5b5c5a30a317104e614879c4dfa
+
+# Finfinity isolated development environment
+.finfinity-venv/

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Finfinity｜模擬網銀</title>
+<link rel="stylesheet" href="/assets/styles.css">
+<script defer src="/assets/account-risk.js"></script>
+<script defer src="/assets/bank.js"></script>
+</head>
+<body>
+<header class="top"><div class="top-inner"><a class="brand" href="/"><span class="brand-mark">F</span>Finfinity<span class="brand-caption">模擬網銀</span></a><span class="mode" id="mode">載入模式</span></div></header>
+<main>
+<div class="intro"><div><p class="eyebrow">華南金融科技黑客松</p><h1>每一筆轉帳，都能安心確認。</h1></div><p>競賽展示 · 僅使用虛構資料與合成語音</p></div>
+<nav class="steps" aria-label="操作進度">
+<span aria-current="step">總覽</span><span>轉帳資料</span><span>風險評估</span><span>追加驗證</span><span>結果</span>
+</nav>
+<section id="home" class="home-grid">
+  <article class="balance">
+    <p>可用餘額</p><strong><small>NT$</small> 286,450</strong><p>模擬活期帳戶 · •••• 2048</p>
+    <button type="button" id="start">開始轉帳 <span aria-hidden="true">↗</span></button>
+  </article>
+  <article class="card"><h2>近期交易</h2><ul class="history">
+    <li><span class="avatar">餐</span><div>星球道具社<small>12 月 2 日 · 聚餐分攤</small></div><strong>− NT$ 200</strong></li>
+    <li><span class="avatar">交</span><div>銀河交通站<small>12 月 1 日 · 交通</small></div><strong>− NT$ 480</strong></li>
+    <li><span class="avatar">入</span><div>模擬入帳<small>11 月 28 日 · 帳戶入帳</small></div><strong>+ NT$ 8,000</strong></li>
+  </ul></article>
+  <article class="card demo"><h2>快速展示</h2><p>載入虛構轉帳。到語音驗證時再選擇要展示的情境。</p><button type="button" class="secondary" id="preset">載入 200 元聚餐案例</button></article>
+</section>
+<section id="entry" class="card stage" hidden>
+<h2>填寫轉帳資料</h2><p>送出後，這筆資料會固定用於風險分析與驗證。</p>
+<form id="transfer-form">
+<div class="fields">
+<label>收款對象<input name="recipient" maxlength="48" required placeholder="例：星球道具社"></label>
+<label>虛構收款帳號<input name="account" required pattern="DEMO-[0-9]{4}" placeholder="DEMO-0200"></label>
+<label>轉帳金額<input name="amount" type="number" min="1" max="999999.99" step="0.01" required></label>
+<label>幣別<select name="currency"><option value="TWD">TWD 新台幣</option><option value="USD">USD 美元</option></select></label>
+<label>交易目的<input name="purpose" maxlength="80" required placeholder="例：吃飯"></label>
+<label>收款人設定<select name="designated"><option value="false">非約定收款人</option><option value="true">約定收款人</option></select></label>
+<label>交易類型<select name="intent"><option value="transfer">轉帳</option></select></label>
+<label>收款端展示資料<select id="payee-profile"><option value="normal">模擬一般帳戶</option><option value="flagged">模擬高風險帳戶</option></select></label>
+</div>
+<div class="actions"><button type="button" id="motion-test" class="secondary">測試裝置感測</button><p id="motion-status" aria-live="polite">選用 · 只記錄是否收到方向感測資料</p></div>
+<div class="actions"><button type="submit">送出並分析</button><button type="button" class="secondary" id="home-back">返回總覽</button></div>
+</form></section>
+<section id="risk" class="card stage" hidden>
+<h2>風險評估</h2><p id="risk-note" aria-live="polite"></p><div id="risk-grid" class="risk-grid"></div><p class="muted" id="policy"></p>
+<button id="risk-next" type="button" disabled>繼續</button>
+</section>
+<section id="verify" class="card stage" hidden>
+<h2>追加驗證</h2><p id="review-reason"></p><dl id="snapshot" class="snapshot"></dl>
+<section class="subcard"><h3>語音意圖比對</h3>
+<p>核對口述金額、收款人和用途。請使用完全合成的語音。</p>
+<div id="mock-controls" class="actions" hidden>
+<button type="button" data-scenario="match">A · 口述一致</button>
+<button type="button" data-scenario="mismatch" class="secondary">B · 金額不符</button>
+<button type="button" data-scenario="unclear" class="secondary">C · 資訊不足</button>
+</div>
+<form id="voice-form" hidden><label>合成音檔<input name="file" type="file" required accept=".wav,.mp3,.m4a,.flac,.ogg,.webm"></label>
+<label class="check"><input type="checkbox" required>我確認音檔是完全合成的虛構語音</label>
+<button type="submit">上傳並核對</button></form>
+<div id="voice-result" aria-live="polite"></div>
+</section>
+<section class="subcard" id="nfc-section" hidden><h3>NFC 驗證原型</h3><p id="nfc-status">本機整合使用模擬感應。Web NFC 硬體需在相容裝置上另行驗收。</p><button type="button" class="secondary" id="nfc-open">開啟 NFC 原型</button><iframe id="nfc-frame" title="NFC 模擬驗證" hidden></iframe></section>
+<div class="actions"><button type="button" id="complete" disabled>前往交易結果</button><button type="button" class="secondary" id="support-open">客服協助</button><button type="button" class="secondary" id="review-reset">重新填寫</button></div>
+</section>
+<section id="outcome" class="card stage" hidden><p class="eyebrow">處理結果</p><h2 id="outcome-title"></h2><p id="outcome-text"></p><div class="actions"><button type="button" id="outcome-help" class="secondary">查看客服與人工協助</button><button type="button" id="restart">返回總覽</button></div></section>
+<section id="support" class="card stage" hidden><h2>交易協助</h2><p id="support-context"></p><p class="muted">客服提供說明與下一步指引。人工及分行轉介是展示流程。</p>
+<div class="actions"><button type="button" data-help="reason">為什麼需要確認？</button><button type="button" data-help="next" class="secondary">我接下來能做什麼？</button></div>
+<p id="support-answer" aria-live="polite"></p><div class="actions"><button type="button" class="secondary" id="support-back">返回交易流程</button><button type="button" class="secondary" id="human">模擬轉介人工或分行</button></div></section>
+<p role="alert" id="alert" class="alert" hidden></p>
+</main>
+<footer>Finfinity · 智慧防詐競賽展示 · 無真實交易與付款授權</footer>
+</body>
+</html>

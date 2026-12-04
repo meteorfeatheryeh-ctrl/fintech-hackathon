@@ -28,7 +28,11 @@ bedrock_client = boto3.client(
     config=Config(
         read_timeout=60,
         connect_timeout=15,
-        retries={"max_attempts": 2, "mode": "standard"},
+        retries=(
+            {"total_max_attempts": 1, "mode": "standard"}
+            if os.getenv("FINFINITY_SINGLE_ATTEMPT") == "1"
+            else {"max_attempts": 2, "mode": "standard"}
+        ),
     ),
 )
 

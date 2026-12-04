@@ -119,6 +119,7 @@
   </div>
 
   <script>
+    const embeddedDemo = window.parent !== window && new URLSearchParams(location.search).get("integration") === "1";
     let currentNonce = "";
     let challengeTimestamp = 0;
     let timerInterval = null;
@@ -250,12 +251,13 @@
           ? `偵測到異常通訊延遲 (${latencyMs}ms > 150ms)，疑似遠端 NFC 中繼攻擊，已硬熔斷！`
           : "實體晶片卡在場確認，動態加密簽章相符",
         cardUid: mockUid,
+        simulated: true,
         latencyMs
       });
     }
 
     // 處理並顯示密碼學驗證與取證日誌
-    async function handleVerificationResult({ success, reason, cardUid, latencyMs }) {
+    async function handleVerificationResult({ success, reason, cardUid, latencyMs, simulated = false }) {
       document.getElementById("nfc-ring").classList.add("hidden");
       document.getElementById("timer-box").classList.add("hidden");
 
@@ -272,11 +274,13 @@
       if (success && latencyMs <= MAX_RELAY_LATENCY_MS) {
         const signature = await computeTransactionCryptogram(cardUid, currentNonce, latencyMs);
         document.getElementById("status-title").textContent = "✅ 實體卡簽章驗證成功";
-        document.getElementById("status-desc").textContent = "已確認本人持有實體金融卡，轉帳授權放行。";
+        document.getElementById("status-desc").textContent = embeddedDemo
+          ? "展示感應已通過，請返回 Finfinity 繼續模擬流程。"
+          : "已確認本人持有實體金融卡，轉帳授權放行。";
         document.getElementById("nfc-icon-box").textContent = "✅";
 
         resultCard.className = "rounded-2xl p-4 border border-emerald-500/40 bg-emerald-950/30 space-y-2.5 text-xs";
-        resultHeader.textContent = "🛡️ 交易授權放行（物理持有已驗證）";
+        resultHeader.textContent = embeddedDemo ? "NFC 展示驗證通過" : "🛡️ 交易授權放行（物理持有已驗證）";
         resultHeader.className = "text-emerald-400";
         resultLatency.className = "font-mono text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-500/30";
         sigEl.textContent = signature;
@@ -294,6 +298,13 @@
         sigEl.textContent = "REJECTED_BY_RELAY_GUARD";
         sigEl.className = "text-rose-400";
         document.getElementById("log-forensic").textContent = `BLOCKED | REASON=${latencyMs > MAX_RELAY_LATENCY_MS ? "RELAY_LATENCY_EXCEEDED" : "TIMEOUT"}`;
+      }
+      if (embeddedDemo) {
+        window.parent.postMessage({
+          type: "finfinity:nfc-result",
+          passed: success && latencyMs <= MAX_RELAY_LATENCY_MS,
+          simulated,
+        }, location.origin);
       }
     }
 
@@ -329,6 +340,25 @@ window.addEventListener("DOMContentLoaded", () => {
     simulateCardTap(false);
   }
 });
+
+  if (embeddedDemo) {
+    document.title = "Finfinity NFC 原型";
+    document.querySelector("header h1, h1").textContent = "Finfinity NFC 驗證原型";
+    document.querySelector("h1").previousElementSibling.textContent = "競賽模擬系統";
+    const nfcButton = document.getElementById("btn-start-nfc");
+    nfcButton.disabled = true;
+    // Embedded local demos do not request access to a real card.
+    nfcButton.hidden = true;
+    window.addEventListener("message", event => {
+      if (event.origin !== location.origin || event.source !== window.parent
+          || event.data?.type !== "finfinity:transaction") return;
+      document.getElementById("tx-payee").textContent = event.data.account;
+      document.getElementById("tx-amount").textContent = event.data.amount;
+      document.querySelector("#tx-payee").parentElement.previousElementSibling.lastElementChild.textContent =
+        event.data.designated ? "約定轉帳" : "非約定轉帳";
+    });
+    window.parent.postMessage({type: "finfinity:nfc-ready"}, location.origin);
+  }
 </script>
 </body>
 </html>
