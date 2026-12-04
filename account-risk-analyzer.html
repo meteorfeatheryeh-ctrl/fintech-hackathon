@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>華南銀行+ | 收款帳號異常行為與資金時序風控引擎</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen p-4 md:p-6 font-sans">
+
+  <div class="max-w-6xl mx-auto space-y-5">
+
+    <!-- 頂部標題列 -->
+    <header class="bg-gradient-to-r from-red-900 via-slate-900 to-slate-900 border border-red-800/40 rounded-2xl p-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="text-xs tracking-widest text-red-300 font-semibold">PAYEE ACCOUNT RISK ENGINE</div>
+        <h1 class="text-xl md:text-2xl font-bold text-white mt-0.5">收款帳號異常行為分析引擎（時序留存特徵 × 單類異常偵測）</h1>
+        <p class="text-xs text-slate-300/80 mt-1">不依賴重型圖論網絡，透過資金留存時間差、金額結構熵值與跨行雜湊灰名單即時評估收款戶風險</p>
+      </div>
+      <div class="flex items-center gap-2 text-xs font-mono">
+        <span class="px-3 py-1.5 rounded-xl bg-emerald-950/80 border border-emerald-500/40 text-emerald-300">
+          🟢 One-Class Autoencoder 就緒
+        </span>
+      </div>
+    </header>
+
+    <!-- 主工作區 -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- 左側 5 欄：帳號查詢與參數實驗台 -->
+      <div class="lg:col-span-5 space-y-5">
+
+        <!-- 區塊 1：選擇預設測試帳號或輸入帳號 -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+          <h2 class="text-sm font-bold text-white flex items-center gap-2">
+            <span class="w-5 h-5 rounded-full bg-red-600 text-white text-xs flex items-center justify-center">1</span>
+            選擇或查詢收款帳號畫像
+          </h2>
+
+          <div>
+            <label class="block text-xs text-slate-400 mb-1">收款銀行代碼 － 帳號</label>
+            <div class="flex gap-2">
+              <input id="account-input" type="text" value="822-90182736451"
+                class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2 text-sm font-mono text-white focus:outline-none focus:border-red-500" />
+              <button onclick="runAnalysis()"
+                class="px-4 py-2 bg-red-600 hover:bg-red-500 text-white text-xs font-bold rounded-xl transition">
+                即時檢測
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="text-[11px] text-slate-400">點選四種典型金融帳戶樣本進行對照：</div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button onclick="loadPreset('normal_friend')"
+                class="p-2.5 text-left bg-emerald-950/40 hover:bg-emerald-900/50 border border-emerald-500/30 rounded-xl transition">
+                <div class="text-xs font-bold text-emerald-300">🟢 008-11928374650</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">正常薪轉／親友日常往來戶</div>
+              </button>
+              <button onclick="loadPreset('transit_mule')"
+                class="p-2.5 text-left bg-rose-950/40 hover:bg-rose-900/50 border border-rose-500/30 rounded-xl transition">
+                <div class="text-xs font-bold text-rose-300">🔴 822-90182736451</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">休眠活化＋3分鐘快進快出</div>
+              </button>
+              <button onclick="loadPreset('structuring_probe')"
+                class="p-2.5 text-left bg-amber-950/40 hover:bg-amber-900/50 border border-amber-500/30 rounded-xl transition">
+                <div class="text-xs font-bold text-amber-300">🟠 013-55667788990</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">1元探針測試＋貼5萬上限規避</div>
+              </button>
+              <button onclick="loadPreset('crossbank_gray')"
+                class="p-2.5 text-left bg-purple-950/40 hover:bg-purple-900/50 border border-purple-500/30 rounded-xl transition">
+                <div class="text-xs font-bold text-purple-300">🟣 004-33445566778</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">跨行雜湊灰名單＋深夜活躍</div>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- 區塊 2：微調帳戶行為指標（觀察模型敏感度） -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <span class="w-5 h-5 rounded-full bg-red-600 text-white text-xs flex items-center justify-center">2</span>
+              收款帳戶行為特徵參數微調
+            </h2>
+            <span class="text-[11px] text-slate-400">拖拉即時重算</span>
+          </div>
+
+          <div class="space-y-3 text-xs">
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">平均資金留存時間（Hold Time）</span>
+                <span id="val-hold" class="font-mono text-cyan-300">3 分鐘</span>
+              </div>
+              <input id="slider-hold" type="range" min="1" max="1440" value="3" oninput="syncSlidersAndRun()"
+                class="w-full accent-red-500" />
+            </div>
+
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">進出對象不對稱比（匯入人數 ÷ 轉出人數）</span>
+                <span id="val-asym" class="font-mono text-cyan-300">11.0 倍</span>
+              </div>
+              <input id="slider-asym" type="range" min="1" max="20" step="0.5" value="11" oninput="syncSlidersAndRun()"
+                class="w-full accent-red-500" />
+            </div>
+
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">休眠活化突變倍數（今日量 ÷ 90日均量）</span>
+                <span id="val-surge" class="font-mono text-cyan-300">38.0 x</span>
+              </div>
+              <input id="slider-surge" type="range" min="1" max="50" value="38" oninput="syncSlidersAndRun()"
+                class="w-full accent-red-500" />
+            </div>
+
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">探針測試（≤10元）與貼上限規避佔比</span>
+                <span id="val-struct" class="font-mono text-cyan-300">25 %</span>
+              </div>
+              <input id="slider-struct" type="range" min="0" max="100" value="25" oninput="syncSlidersAndRun()"
+                class="w-full accent-red-500" />
+            </div>
+
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300">凌晨時段（00:00–05:00）交易佔比</span>
+                <span id="val-night" class="font-mono text-cyan-300">45 %</span>
+              </div>
+              <input id="slider-night" type="range" min="0" max="100" value="45" oninput="syncSlidersAndRun()"
+                class="w-full accent-red-500" />
+            </div>
+
+            <label class="flex items-center justify-between pt-2 border-t border-slate-800 cursor-pointer">
+              <span class="text-slate-300">跨行去識別化雜湊灰名單命中（Salted SHA-256）</span>
+              <input id="check-graylist" type="checkbox" onchange="syncSlidersAndRun()"
+                class="w-4 h-4 accent-red-500 rounded" />
+            </label>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- 右側 7 欄：綜合風險儀表、資金進出時序脈衝圖與白箱歸因 -->
+      <div class="lg:col-span-7 space-y-5">
+
+        <!-- 風險評分與處置建議卡片 -->
+        <section id="verdict-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2">
+              <span id="account-tag" class="text-xs font-mono px-2 py-0.5 rounded bg-slate-800 text-slate-300">822-90182736451</span>
+              <span id="hash-tag" class="text-[11px] font-mono text-slate-500">HASH: --</span>
+            </div>
+            <div id="verdict-title" class="text-lg font-bold text-white">分析中...</div>
+            <div id="verdict-action" class="text-xs text-slate-300"></div>
+          </div>
+          <div class="flex items-center gap-4 bg-slate-950 border border-slate-800 px-4 py-3 rounded-xl shrink-0">
+            <div class="text-center">
+              <div class="text-[10px] text-slate-400">帳號風險評分</div>
+              <div id="risk-score" class="text-3xl font-mono font-bold text-rose-400">--</div>
+            </div>
+            <div class="h-9 w-px bg-slate-800"></div>
+            <div class="text-left font-mono text-[11px] space-y-0.5">
+              <div class="text-slate-400">OOD 誤差: <span id="mse-val" class="text-white">--</span></div>
+              <div class="text-slate-400">風險等級: <span id="risk-tier" class="font-bold">--</span></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 資金進出時序脈衝圖（取代傳統圖論節點圖的直覺視覺化） -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+          <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
+            <div>
+              <h3 class="text-sm font-bold text-white">24 小時資金進出時序脈衝圖（Cashflow Retention Pulse）</h3>
+              <p class="text-[11px] text-slate-400">上方青綠色＝入帳脈衝 ｜ 下方玫紅色＝轉出脈衝（上下緊貼代表「秒進秒出」中轉特徵）</p>
+            </div>
+            <span id="retention-badge" class="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-slate-300">
+              留存率: --
+            </span>
+          </div>
+
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3">
+            <canvas id="pulse-canvas" width="560" height="190" class="w-full h-[190px]"></canvas>
+          </div>
+        </section>
+
+        <!-- 六維風險因子拆解（白箱可解釋分析） -->
+        <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-bold text-white">收款帳戶異常因子拆解（Explainable Risk Attribution）</h3>
+            <span class="text-[11px] text-slate-400">單類自監督模型偏離貢獻度</span>
+          </div>
+          <div id="factor-bars" class="space-y-2.5 text-xs"></div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. 預設收款帳號樣本庫
+    // =========================================================================
+    const PRESETS = {
+      normal_friend: {
+        account: "008-11928374650",
+        holdMinutes: 1280,   // 平均留存超過 21 小時
+        asymRatio: 1.2,      // 匯入與轉出對象均衡
+        dormantSurge: 1.3,   // 交易量平穩
+        structuringPct: 0,   // 無探針測試或刻意貼門檻
+        nightPct: 4,         // 極少半夜交易
+        graylist: false
+      },
+      transit_mule: {
+        account: "822-90182736451",
+        holdMinutes: 3,      // 入帳後平均 3 分鐘內轉出
+        asymRatio: 11.0,     // 11 個不同帳戶匯入，集中轉往 1 個上層帳戶
+        dormantSurge: 38.0,  // 休眠半年後今日交易量暴增 38 倍
+        structuringPct: 25,
+        nightPct: 45,
+        graylist: false
+      },
+      structuring_probe: {
+        account: "013-55667788990",
+        holdMinutes: 18,
+        asymRatio: 6.5,
+        dormantSurge: 14.0,
+        structuringPct: 85,  // 大量 1 元測試單 + 49,900 貼上限匯款
+        nightPct: 30,
+        graylist: false
+      },
+      crossbank_gray: {
+        account: "004-33445566778",
+        holdMinutes: 42,
+        asymRatio: 4.0,
+        dormantSurge: 8.5,
+        structuringPct: 15,
+        nightPct: 78,        // 高度集中於凌晨運作
+        graylist: true       // 命中跨行去識別化雜湊灰名單
+      }
+    };
+
+    // =========================================================================
+    // 2. 隱私保護加鹽雜湊模擬 (Salted SHA-256 Privacy Token)
+    // =========================================================================
+    async function computeSaltedHash(accountStr) {
+      const encoder = new TextEncoder();
+      const data = encoder.encode("FISC-HNCB-SALT-2026::" + accountStr.trim());
+      const hashBuffer = await crypto.subtle.digest("SHA-256", data);
+      const hex = Array.from(new Uint8Array(hashBuffer), b => b.toString(16).padStart(2, "0")).join("");
+      return hex.slice(0, 16).toUpperCase() + "...";
+    }
+
+    // =========================================================================
+    // 3. 單類自監督異常偵測模型 (One-Class Account Baseline Autoencoder)
+    // =========================================================================
+    // 正常個人／一般商戶帳戶基線統計（均值與標準差），模型僅以正常帳戶分布校準
+    const NORMAL_BASELINE = {
+      means: [0.12, 0.08, 0.10, 0.03, 0.08, 0.00],
+      stds:  [0.10, 0.08, 0.09, 0.04, 0.07, 0.05],
+      weights: [1.35, 1.25, 1.20, 1.30, 1.05, 1.80]
+    };
+
+    function extractNormalizedRiskFeatures(params) {
+      // 1. 快進快出指數：留存時間越短（對數尺度），異常值越接近 1.0
+      const holdRisk = Math.max(0, Math.min(1, 1 - Math.log10(Math.max(1, params.holdMinutes)) / Math.log10(1440)));
+      // 2. 進出對象不對稱指數
+      const asymRisk = Math.max(0, Math.min(1, (params.asymRatio - 1.2) / 10.0));
+      // 3. 休眠突變指數
+      const surgeRisk = Math.max(0, Math.min(1, Math.log10(Math.max(1, params.dormantSurge)) / Math.log10(35)));
+      // 4. 探針測試與貼上限規避指數
+      const structRisk = Math.max(0, Math.min(1, params.structuringPct / 100.0));
+      // 5. 深夜異常活躍指數
+      const nightRisk = Math.max(0, Math.min(1, params.nightPct / 100.0));
+      // 6. 跨行雜湊灰名單命中
+      const grayRisk = params.graylist ? 1.0 : 0.0;
+
+      return [
+        { name: "快進快出留存速度 (Pass-through Velocity)", rawLabel: `${params.holdMinutes} 分鐘`, val: holdRisk },
+        { name: "進出對象不對稱比 (In/Out Asymmetry)", rawLabel: `${params.asymRatio.toFixed(1)} 倍`, val: asymRisk },
+        { name: "休眠帳戶活化突變 (Dormant-to-Active)", rawLabel: `${params.dormantSurge.toFixed(1)} x`, val: surgeRisk },
+        { name: "探針測試與貼門檻規避 (Structuring)", rawLabel: `${params.structuringPct}%`, val: structRisk },
+        { name: "深夜時段異常活躍度 (00:00–05:00)", rawLabel: `${params.nightPct}%`, val: nightRisk },
+        { name: "跨行去識別化雜湊灰名單 (Salted Hash)", rawLabel: params.graylist ? "命中預警" : "未命中", val: grayRisk }
+      ];
+    }
+
+    function evaluateAccount(params) {
+      const features = extractNormalizedRiskFeatures(params);
+      // 計算相對於正常帳戶流形的加權重建偏離誤差 (Weighted OOD MSE)
+      let weightedSqErr = 0;
+      const contributions = features.map((f, i) => {
+        const diff = Math.max(0, f.val - NORMAL_BASELINE.means[i]);
+        const z = diff / NORMAL_BASELINE.stds[i];
+        const err = Math.min(25, (z * z) * 0.12 * NORMAL_BASELINE.weights[i]);
+        weightedSqErr += err;
+        return { ...f, err };
+      });
+
+      const oodMse = weightedSqErr / features.length;
+      // 透過 Sigmoid 映射為 0~99 風險評分
+      const riskScore = Math.min(99, Math.max(4, Math.round(100 / (1 + Math.exp(-1.45 * (oodMse - 1.35))))));
+      return { riskScore, oodMse, contributions };
+    }
+
+    // =========================================================================
+    // 4. UI 互動與資金時序脈衝圖渲染
+    // =========================================================================
+    function loadPreset(key) {
+      const p = PRESETS[key];
+      document.getElementById("account-input").value = p.account;
+      document.getElementById("slider-hold").value = p.holdMinutes;
+      document.getElementById("slider-asym").value = p.asymRatio;
+      document.getElementById("slider-surge").value = p.dormantSurge;
+      document.getElementById("slider-struct").value = p.structuringPct;
+      document.getElementById("slider-night").value = p.nightPct;
+      document.getElementById("check-graylist").checked = p.graylist;
+      syncSlidersAndRun();
+    }
+
+    function syncSlidersAndRun() {
+      const hold = Number(document.getElementById("slider-hold").value);
+      const asym = Number(document.getElementById("slider-asym").value);
+      const surge = Number(document.getElementById("slider-surge").value);
+      const struct = Number(document.getElementById("slider-struct").value);
+      const night = Number(document.getElementById("slider-night").value);
+
+      document.getElementById("val-hold").textContent = hold >= 60 ? `${(hold / 60).toFixed(1)} 小時 (${hold}分)` : `${hold} 分鐘`;
+      document.getElementById("val-asym").textContent = `${asym.toFixed(1)} 倍`;
+      document.getElementById("val-surge").textContent = `${surge.toFixed(1)} x`;
+      document.getElementById("val-struct").textContent = `${struct} %`;
+      document.getElementById("val-night").textContent = `${night} %`;
+
+      runAnalysis();
+    }
+
+    async function runAnalysis() {
+      const account = document.getElementById("account-input").value || "008-00000000000";
+      const params = {
+        holdMinutes: Number(document.getElementById("slider-hold").value),
+        asymRatio: Number(document.getElementById("slider-asym").value),
+        dormantSurge: Number(document.getElementById("slider-surge").value),
+        structuringPct: Number(document.getElementById("slider-struct").value),
+        nightPct: Number(document.getElementById("slider-night").value),
+        graylist: document.getElementById("check-graylist").checked
+      };
+
+      const hashPreview = await computeSaltedHash(account);
+      document.getElementById("account-tag").textContent = account;
+      document.getElementById("hash-tag").textContent = `TOKEN: ${hashPreview}`;
+
+      const { riskScore, oodMse, contributions } = evaluateAccount(params);
+      const sorted = [...contributions].sort((a, b) => b.err - a.err);
+
+      const card = document.getElementById("verdict-card");
+      const title = document.getElementById("verdict-title");
+      const action = document.getElementById("verdict-action");
+      const scoreEl = document.getElementById("risk-score");
+      const tierEl = document.getElementById("risk-tier");
+
+      document.getElementById("mse-val").textContent = oodMse.toFixed(2);
+      scoreEl.textContent = riskScore;
+
+      if (riskScore >= 70) {
+        card.className = "bg-rose-950/35 border border-rose-500/50 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+        title.textContent = `🚨 高風險異常收款戶（主要特徵：${sorted[0].name.split(" ")[0]}）`;
+        title.className = "text-lg font-bold text-rose-300";
+        action.textContent = "建議處置：觸發高風險詐騙警示、啟動 2 小時延遲撥款緩衝並推播異機守護者確認。";
+        scoreEl.className = "text-3xl font-mono font-bold text-rose-400";
+        tierEl.textContent = "RED (高風險)";
+        tierEl.className = "font-bold text-rose-400";
+      } else if (riskScore >= 40) {
+        card.className = "bg-amber-950/30 border border-amber-500/40 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+        title.textContent = `⚠️ 中度行為偏離預警（需加強確認收款人身分）`;
+        title.className = "text-lg font-bold text-amber-300";
+        action.textContent = "建議處置：要求二次意圖確認或實體卡片簽章，避免受社交工程話術誘導匯款。";
+        scoreEl.className = "text-3xl font-mono font-bold text-amber-400";
+        tierEl.textContent = "YELLOW (預警)";
+        tierEl.className = "font-bold text-amber-400";
+      } else {
+        card.className = "bg-emerald-950/30 border border-emerald-500/40 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4";
+        title.textContent = "✅ 收款帳號資金行為正常（Normal Account Profile）";
+        title.className = "text-lg font-bold text-emerald-300";
+        action.textContent = "建議處置：帳戶留存時間與進出結構符合正常帳戶分布，可低摩擦放行。";
+        scoreEl.className = "text-3xl font-mono font-bold text-emerald-400";
+        tierEl.textContent = "GREEN (正常)";
+        tierEl.className = "font-bold text-emerald-400";
+      }
+
+      // 更新白箱因子拆解條
+      const maxErr = Math.max(...contributions.map(c => c.err), 1.5);
+      document.getElementById("factor-bars").innerHTML = contributions.map(c => {
+        const pct = Math.min(100, Math.round((c.err / maxErr) * 100));
+        const barColor = c.err > 2.2 ? "bg-rose-500" : (c.err > 0.8 ? "bg-amber-400" : "bg-emerald-500");
+        return `
+          <div>
+            <div class="flex justify-between text-[11px] mb-1">
+              <span class="text-slate-200">${c.name}</span>
+              <span class="font-mono text-slate-400">觀測值: ${c.rawLabel} ｜ 異常權重: ${c.err.toFixed(2)}</span>
+            </div>
+            <div class="w-full h-2 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+              <div class="h-full ${barColor} transition-all duration-300" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+
+      drawCashflowPulse(params);
+    }
+
+    // 繪製 24 小時資金進出脈衝圖（直覺呈現快進快出與集中匯入）
+    function drawCashflowPulse(params) {
+      const canvas = document.getElementById("pulse-canvas");
+      const ctx = canvas.getContext("2d");
+      const W = canvas.width, H = canvas.height;
+      const midY = H / 2;
+      ctx.clearRect(0, 0, W, H);
+
+      // 中軸線
+      ctx.strokeStyle = "#334155";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(20, midY);
+      ctx.lineTo(W - 20, midY);
+      ctx.stroke();
+
+      // 根據參數生成 24 小時模擬入帳與轉出脈衝
+      const pulseCount = Math.min(18, Math.max(3, Math.round(params.asymRatio * 1.3)));
+      const retentionRatio = Math.min(98, Math.round((Math.log10(Math.max(1, params.holdMinutes)) / Math.log10(1440)) * 100));
+      document.getElementById("retention-badge").textContent = `24h 資金留存率: ${retentionRatio}%`;
+
+      // 延遲偏移像素：留存時間越短，下方轉出紅柱越緊貼上方入帳綠柱
+      const lagPixels = Math.min(65, Math.max(3, Math.round((params.holdMinutes / 1440) * 65)));
+
+      for (let i = 0; i < pulseCount; i++) {
+        // 若深夜佔比高，脈衝集中在左側 (00:00~05:00)
+        const isNightSlot = (i / pulseCount) * 100 < params.nightPct;
+        const baseRatio = isNightSlot
+          ? (0.04 + (i / pulseCount) * 0.22)
+          : (0.28 + ((i * 0.618) % 0.68));
+        const x = 30 + baseRatio * (W - 85);
+
+        // 入帳高度（受休眠突變與探針測試影響）
+        const isProbe = params.structuringPct > 50 && i % 3 === 0;
+        const inHeight = isProbe ? 12 : Math.min(72, 24 + (params.dormantSurge * 0.9) + ((i * 17) % 25));
+
+        // 向上畫入帳脈衝 (青綠色)
+        ctx.fillStyle = isProbe ? "#fbbf24" : "#2dd4bf";
+        ctx.fillRect(x, midY - inHeight, 6, inHeight);
+
+        // 向下畫轉出脈衝 (若留存時間短，則幾乎全額快速轉出)
+        if (params.holdMinutes < 600) {
+          const outHeight = inHeight * (1 - retentionRatio / 130);
+          ctx.fillStyle = "#f43f5e";
+          ctx.fillRect(x + lagPixels, midY + 1, 6, outHeight);
+        }
+      }
+
+      ctx.fillStyle = "#94a3b8";
+      ctx.font = "10px monospace";
+      ctx.fillText("00:00 (深夜高風險區)", 28, H - 6);
+      ctx.fillText("12:00", W / 2 - 15, H - 6);
+      ctx.fillText("23:59", W - 52, H - 6);
+    }
+
+    // 頁面載入後預設分析高風險快進快出帳戶
+    window.addEventListener("DOMContentLoaded", () => {
+      loadPreset("transit_mule");
+    });
+  </script>
+</body>
+</html>
