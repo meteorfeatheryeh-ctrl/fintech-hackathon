@@ -1,18 +1,23 @@
+from __future__ import annotations
+
 from decimal import Decimal, InvalidOperation
 from typing import Any
+
+from .purpose import PURPOSES, purpose_from_text
 
 
 def _normalise_name(value: Any) -> str | None:
     if value is None:
         return None
-    return "".join(str(value).split()).casefold()
+    return "".join(str(value).split()).casefold() or None
 
 
 def _normalise_amount(value: Any) -> Decimal | None:
     if value is None or str(value).strip() == "":
         return None
     try:
-        return Decimal(str(value).replace(",", "").replace("$", "").strip())
+        amount = Decimal(str(value).replace(",", "").replace("$", "").strip())
+        return amount if amount.is_finite() and amount > 0 else None
     except InvalidOperation:
         return None
 
@@ -34,13 +39,19 @@ def verify_transaction(
         ("amount", "金額", _normalise_amount),
     ]
 
+    if "intent" in bank_form:
+        fields.append(("intent", "交易類型", _normalise_name))
+
+    pending = intent.get("needs_confirmation", [])
+    if intent.get("currency") or "currency" in pending:
+        fields.append(("currency", "幣別", _normalise_name))
     for key, label, normalise in fields:
         spoken = intent.get(key)
         entered = bank_form.get(key)
         spoken_value = normalise(spoken)
         entered_value = normalise(entered)
 
-        if spoken_value is None:
+        if spoken_value is None or key in pending or (key == "intent" and spoken == "unclear"):
             missing.append(key)
             comparisons.append({
                 "field": key,
@@ -76,36 +87,49 @@ def verify_transaction(
                 "status": "mismatch",
             })
 
-    spoken_currency = intent.get("currency")
-    form_currency = bank_form.get("currency")
-    if spoken_currency and form_currency:
-        a = str(spoken_currency).strip().upper()
-        b = str(form_currency).strip().upper()
-        if a == b:
-            comparisons.append({
-                "field": "currency",
-                "label": "幣別",
-                "spoken": spoken_currency,
-                "bank_form": form_currency,
-                "status": "match",
-            })
+    if "purpose" in bank_form:
+        spoken = intent.get("purpose")
+        entered = bank_form.get("purpose")
+        spoken_category = intent.get("purpose_category", "unknown")
+        spoken_detail = intent.get("purpose_detail")
+        known_category, known_detail = purpose_from_text(spoken or "")
+        form_category, form_detail = purpose_from_text(entered or "")
+        if not entered or not entered.strip():
+            status = "bank_form_missing"
+        elif (
+            not spoken
+            or "purpose" in pending
+            or spoken_detail not in PURPOSES
+            or PURPOSES[spoken_detail][0] != spoken_category
+            or not form_detail
+            or (known_detail and (known_category, known_detail) != (spoken_category, spoken_detail))
+        ):
+            status = "needs_confirmation"
+        elif spoken_detail == form_detail:
+            status = "match"
         else:
-            mismatches.append("currency")
-            comparisons.append({
-                "field": "currency",
-                "label": "幣別",
-                "spoken": spoken_currency,
-                "bank_form": form_currency,
-                "status": "mismatch",
-            })
+            status = "mismatch"
 
-    if intent.get("intent") != "transfer":
-        overall = "needs_confirmation"
-        reason = "語音內容無法確認為明確的轉帳意圖。"
-    elif mismatches:
+        if status == "mismatch":
+            mismatches.append("purpose")
+        elif status != "match":
+            missing.append("purpose")
+        comparisons.append({
+            "field": "purpose",
+            "label": "交易目的",
+            "spoken": spoken,
+            "bank_form": entered,
+            "spoken_category": spoken_category,
+            "spoken_detail": spoken_detail,
+            "bank_form_category": form_category,
+            "bank_form_detail": form_detail,
+            "status": status,
+        })
+
+    if mismatches:
         overall = "mismatch"
         reason = "語音內容與銀行表單至少有一個欄位不一致。"
-    elif missing or intent.get("needs_confirmation"):
+    elif missing or pending or intent.get("intent") != "transfer":
         overall = "needs_confirmation"
         reason = "部分重要資訊缺失或需要使用者再次確認。"
     else:
@@ -114,6 +138,7 @@ def verify_transaction(
 
     return {
         "overall_status": overall,
+        "intent_anomaly": {"match": False, "mismatch": True}.get(overall),
         "reason": reason,
         "comparisons": comparisons,
         "fields_needing_confirmation": sorted(
