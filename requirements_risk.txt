@@ -1,0 +1,14 @@
+<<<<<<< HEAD
+numpy>=1.26
+pandas>=2.2
+scikit-learn>=1.4
+joblib>=1.3
+kagglehub>=1.0
+=======
+openai-whisper
+fastapi
+uvicorn[standard]
+python-multipart
+pytest
+httpx
+>>>>>>> 6c6b84f660c3944df3a005333d05f7203de741fa

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 __pycache__/
 *.py[cod]
 *$py.class
@@ -7,3 +8,22 @@ venv/
 .DS_Store
 .pytest_cache/
 .vscode/
+=======
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+
+# Data
+data/
+input_transactions.csv
+prediction_results.csv
+
+# Model outputs
+outputs/all_12_models.joblib
+
+# Other
+.DS_Store
+>>>>>>> 888847b4a6bbd5b5c5a30a317104e614879c4dfa
